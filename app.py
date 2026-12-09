@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import altair as alt
 import pandas as pd
 import streamlit as st
@@ -6,6 +8,8 @@ from sklearn.metrics.pairwise import cosine_similarity
 
 from model import get_top_jobs
 from resume_parser import extract_text_from_pdf
+
+ROOT_DIR = Path(__file__).resolve().parent
 
 st.set_page_config(page_title="AI Career Recommender", page_icon="🔮", layout="centered")
 st.title("🔮 AI Career Path Recommender")
@@ -21,7 +25,7 @@ if uploaded_file is not None:
                 st.error("No selectable text was found in this PDF. Please upload a text-based PDF rather than a scanned image.")
                 st.stop()
 
-            job_df = pd.read_csv("jobs.csv")
+            job_df = pd.read_csv(ROOT_DIR / "jobs.csv")
             required_columns = {"job_title", "job_description"}
             if not required_columns.issubset(job_df.columns) or job_df.empty:
                 st.error("jobs.csv must contain non-empty job_title and job_description columns.")
@@ -29,6 +33,9 @@ if uploaded_file is not None:
 
             top_jobs = get_top_jobs(resume_text, job_df, top_n=3)
             job_descriptions = job_df["job_description"].fillna("").astype(str).tolist()
+            if not any(description.strip() for description in job_descriptions):
+                st.error("jobs.csv does not contain usable job descriptions.")
+                st.stop()
             job_titles = job_df["job_title"].fillna("Unknown role").astype(str).tolist()
             tfidf = TfidfVectorizer(stop_words="english")
             matrix = tfidf.fit_transform([resume_text] + job_descriptions)
