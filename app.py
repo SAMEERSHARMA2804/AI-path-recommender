@@ -1,63 +1,54 @@
-import streamlit as st
-import pandas as pd
 import altair as alt
-from resume_parser import extract_text_from_pdf
-from model import get_top_jobs
+import pandas as pd
+import streamlit as st
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 
-st.set_page_config(page_title="AI Career Recommender", layout="centered")
+from model import get_top_jobs
+from resume_parser import extract_text_from_pdf
 
+st.set_page_config(page_title="AI Career Recommender", page_icon="🔮", layout="centered")
 st.title("🔮 AI Career Path Recommender")
+st.write("Upload a PDF resume to discover career roles that match your skills and experience.")
 
-uploaded_file = st.file_uploader("Upload your Resume (PDF)", type="pdf")
+uploaded_file = st.file_uploader("Upload your resume (PDF)", type=["pdf"])
 
-if uploaded_file:
-    with open("temp_resume.pdf", "wb") as f:
-        f.write(uploaded_file.read())
+if uploaded_file is not None:
+    try:
+        with st.spinner("Reading your resume and matching career roles..."):
+            resume_text = extract_text_from_pdf(uploaded_file.getvalue())
+            if not resume_text:
+                st.error("No selectable text was found in this PDF. Please upload a text-based PDF rather than a scanned image.")
+                st.stop()
 
-    # 🌀 Spinner while parsing & matching
-    with st.spinner("🔍 Parsing your resume and matching roles..."):
-        resume_text = extract_text_from_pdf("temp_resume.pdf")
+            job_df = pd.read_csv("jobs.csv")
+            required_columns = {"job_title", "job_description"}
+            if not required_columns.issubset(job_df.columns) or job_df.empty:
+                st.error("jobs.csv must contain non-empty job_title and job_description columns.")
+                st.stop()
 
-        job_df = pd.read_csv("jobs.csv")
+            top_jobs = get_top_jobs(resume_text, job_df, top_n=3)
+            job_descriptions = job_df["job_description"].fillna("").astype(str).tolist()
+            job_titles = job_df["job_title"].fillna("Unknown role").astype(str).tolist()
+            tfidf = TfidfVectorizer(stop_words="english")
+            matrix = tfidf.fit_transform([resume_text] + job_descriptions)
+            scores = cosine_similarity(matrix[0:1], matrix[1:]).flatten()
+            chart_df = pd.DataFrame({"Role": job_titles, "Score": scores})
 
-        # Top‑N results (textual list)
-        top_jobs = get_top_jobs(resume_text, job_df, top_n=3)
+        st.success("Resume analysis completed.")
+        st.subheader("Top career suggestions")
+        for index, (title, score) in enumerate(top_jobs, start=1):
+            st.write(f"**{index}. {title}** — match score **{score:.2f}**")
 
-        # FULL similarity vector for bar chart
-        job_descriptions = job_df['job_description'].tolist()
-        job_titles       = job_df['job_title'].tolist()
-
-        tfidf = TfidfVectorizer(stop_words='english')
-        tfidf_matrix = tfidf.fit_transform([resume_text] + job_descriptions)
-        similarity_scores = cosine_similarity(tfidf_matrix[0:1], tfidf_matrix[1:]).flatten()
-
-        chart_df = pd.DataFrame({
-            "Role": job_titles,
-            "Score": similarity_scores
-        })
-
-    st.success("✅ Done! Explore your results below.")
-
-    # 📌 Show top suggestions
-    st.subheader("📌 Top Career Suggestions")
-    for idx, (title, score) in enumerate(top_jobs, 1):
-        st.write(f"**{idx}. {title}** — confidence **{score:.2f}**")
-
-    # 📊 Similarity bar chart
-    st.subheader("🔎 Similarity scores to all roles")
-    bar_chart = (
-        alt.Chart(chart_df)
-           .mark_bar()
-           .encode(
-               x=alt.X("Score:Q", title="Cosine Similarity"),
-               y=alt.Y("Role:N", sort="-x", title=None)
-           )
-           .properties(height=250)
-    )
-    st.altair_chart(bar_chart, use_container_width=True)
-
-    # 📝 Optional: Show extracted text in an expander
-    with st.expander("🔍 See extracted resume text"):
-        st.write(resume_text)
+        st.subheader("Match scores across all roles")
+        chart = alt.Chart(chart_df).mark_bar().encode(
+            x=alt.X("Score:Q", title="Cosine similarity"),
+            y=alt.Y("Role:N", sort="-x", title=None),
+            tooltip=["Role", alt.Tooltip("Score:Q", format=".3f")],
+        ).properties(height=max(250, 28 * len(chart_df)))
+        st.altair_chart(chart, use_container_width=True)
+        with st.expander("View extracted resume text"):
+            st.text(resume_text)
+    except Exception as exc:
+        st.error("Could not analyse this resume. Check that it is a valid, text-based PDF and try again.")
+        st.caption(f"Technical detail: {exc}")
