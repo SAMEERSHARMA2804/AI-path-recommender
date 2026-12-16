@@ -53,3 +53,9 @@ Install dependencies and launch:
 ## Privacy
 
 The app processes the uploaded resume in the running Streamlit session and displays extracted text in the interface. Do not upload sensitive personal documents to a deployment unless you understand its hosting, logging, and retention settings. Temporary resume files and Python cache files are excluded through **.gitignore**.
+
+## Quality checks
+
+[![Python CI](https://github.com/SAMEERSHARMA2804/AI-path-recommender/actions/workflows/ci.yml/badge.svg)](https://github.com/SAMEERSHARMA2804/AI-path-recommender/actions/workflows/ci.yml)
+
+Run the recommender tests with `pip install -r requirements.txt pytest` followed by `pytest -q`. The tests check basic ranking behaviour and the empty-jobs case.
