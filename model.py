@@ -2,6 +2,9 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 
 def get_top_jobs(resume_text, job_df, top_n=3):
+    if job_df.empty or top_n <= 0:
+        return []
+
     job_descriptions = job_df['job_description'].tolist()
     job_titles       = job_df['job_title'].tolist()
 
